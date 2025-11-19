@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Genesis Loop: Architects of Reality (8-bit prototype)</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: radial-gradient(circle at top, #222244 0, #050510 40%, #000000 100%);
+      color: #f4f4f4;
+      font-family: monospace;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #wrapper {
+      text-align: center;
+    }
+    canvas {
+      border: 4px solid #f4f4f4;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      width: 480px;   /* 3x scale of 160x144 */
+      height: 432px;
+      background: #050510;
+      box-shadow: 0 0 20px #00f0ff55;
+    }
+    #hud {
+      margin-top: 8px;
+      font-size: 12px;
+      max-width: 480px;
+      text-align: left;
+      line-height: 1.3;
+    }
+    #hud strong {
+      color: #ffec27;
+    }
+  </style>
+</head>
+<body>
+  <div id="wrapper">
+    <canvas id="game" width="160" height="144"></canvas>
+    <div id="hud">
+      <div><strong>Genesis Loop: Architects of Reality</strong> — 8-bit prototype</div>
+      <div>
+        Move: Arrow Keys / WASD · Observe (collapse): <strong>Space / Z</strong> ·
+        Resonance focus: <strong>X</strong> · In Genesis Phase: &larr;/&rarr; or A/D to choose, <strong>Enter/Space</strong> to lock in.
+      </div>
+    </div>
+  </div>
+
+  <script>
+  // Genesis Loop 8-bit prototype
+  // Core ideas mapped to mechanics:
+  // - Quantum observation: Stand on/next to a shimmering node and press Space/Z to collapse its state.
+  // - Consciousness resonance: Hold X to "focus" — this shifts the probability of a collapse being stable.
+  // - Quantum feedback network: Stable nodes connect into glowing circuits; closing longer circuits stabilises the cycle.
+  // - Cyclic cosmology: Each cycle ends in a Genesis Phase where you choose one parameter to carry into the next universe.
+
+  window.addEventListener('load', () => {
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+
+    const TILE_SIZE = 16;
+    const GRID_W = 10;
+    const GRID_H = 9;
+
+    const STATE_PLAYING = 'playing';
+    const STATE_GENESIS = 'genesis';
+
+    const COLORS = {
+      bg: '#050510',
+      empty: '#101020',
+      wall: '#222244',
+      nodeSuperA: '#5fd1ff',
+      nodeSuperB: '#ff6ad5',
+      beneNode: '#50e3c2',
+      harmNode: '#ff4b4b',
+      player: '#ffec27',
+      halo: '#ffd700',
+      network: '#7df9ff',
+      stabilityBar: '#3ddc97',
+      entropyBar: '#ff7b54',
+      text: '#f4f4f4',
+      uiPanel: 'rgba(5,5,20,0.8)',
+      overlayBg: 'rgba(2,2,10,0.95)'
+    };
+
+    const PARAM_OPTIONS = [
+      {
+        key: 'continuistBias',
+        name: 'Continuist Bias',
+        description: 'Higher chance that observation yields a stable (green) reality thread.'
+      },
+      {
+        key: 'evolutionSpeed',
+        name: 'Evolution Speed',
+        description: 'Time flows faster. You can move and observe more quickly per cycle.'
+      },
+      {
+        key: 'resonanceDepth',
+        name: 'Resonance Depth',
+        description: 'Your X-key focus bends probability more strongly.'
+      }
+    ];
+
+    const universe = {
+      cycle: 1,
+      stability: 60,
+      maxStability: 100,
+      entropy: 0,
+      collapsesThisCycle: 0,
+      params: {
+        continuistBias: 0,
+        evolutionSpeed: 1,
+        resonanceDepth: 0
+      },
+      selectedParamIndex: 0
+    };
+
+    const player = {
+      x: Math.floor(GRID_W / 2),
+      y: Math.floor(GRID_H / 2),
+      resonance: 50 // 0–100, 50 = neutral
+    };
+
+    let grid = [];
+    let networkNodes = []; // sequence of stable nodes forming the feedback circuit
+    let gameState = STATE_PLAYING;
+    let genesisReason = 'Cycle complete';
+
+    const keysDown = {};
+    const MOVE_BASE_DELAY = 0.14; // seconds between tile moves
+    const OBSERVE_BASE_DELAY = 0.22;
+    let moveCooldown = 0;
+    let observeCooldown = 0;
+    let timeAccumulator = 0;
+
+    function randInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function clamp(v, min, max) {
+      return v < min ? min : (v > max ? max : v);
+    }
+
+    function resetUniverse() {
+      universe.stability = 60;
+      universe.entropy = 0;
+      universe.collapsesThisCycle = 0;
+      networkNodes = [];
+      player.x = Math.floor(GRID_W / 2);
+      player.y = Math.floor(GRID_H / 2);
+      player.resonance = 50;
+      generateLevel();
+    }
+
+    function generateLevel() {
+      grid = [];
+      for (let y = 0; y < GRID_H; y++) {
+        const row = [];
+        for (let x = 0; x < GRID_W; x++) {
+          let tile = { type: 'empty' };
+          // Border walls to make it feel like a small chamber
+          if (x === 0 || y === 0 || x === GRID_W - 1 || y === GRID_H - 1) {
+            tile.type = 'wall';
+          }
+          row.push(tile);
+        }
+        grid.push(row);
+      }
+
+      // Scatter quantum nodes (superposition) in interior tiles
+      const nodeCount = 8 + universe.cycle; // slightly more nodes each cycle
+      let placed = 0;
+      while (placed < nodeCount) {
+        const x = randInt(1, GRID_W - 2);
+        const y = randInt(1, GRID_H - 2);
+        if (x === player.x && y === player.y) continue;
+        if (grid[y][x].type === 'empty') {
+          grid[y][x] = {
+            type: 'node',
+            state: 'superposition',
+            id: placed
+          };
+          placed++;
+        }
+      }
+    }
+
+    function isBlocked(x, y) {
+      if (x < 0 || y < 0 || x >= GRID_W || y >= GRID_H) return true;
+      const t = grid[y][x];
+      return t.type === 'wall';
+    }
+
+    function tryMove(delta) {
+      moveCooldown -= delta * universe.params.evolutionSpeed;
+      if (moveCooldown > 0) return;
+
+      let dx = 0, dy = 0;
+      if (keysDown['ArrowUp'] || keysDown['KeyW']) dy = -1;
+      else if (keysDown['ArrowDown'] || keysDown['KeyS']) dy = 1;
+      else if (keysDown['ArrowLeft'] || keysDown['KeyA']) dx = -1;
+      else if (keysDown['ArrowRight'] || keysDown['KeyD']) dx = 1;
+
+      if (dx === 0 && dy === 0) return;
+
+      const nx = player.x + dx;
+      const ny = player.y + dy;
+      if (!isBlocked(nx, ny)) {
+        player.x = nx;
+        player.y = ny;
+      }
+      moveCooldown = MOVE_BASE_DELAY;
+    }
+
+    function handleResonance(delta) {
+      // X key = focus, pull resonance upward
+      if (keysDown['KeyX']) {
+        const boost = 30 + universe.params.resonanceDepth * 10;
+        player.resonance = clamp(player.resonance + boost * delta, 50, 100);
+      } else {
+        // Drift back toward 50 when not focusing
+        const drift = 15;
+        if (player.resonance > 50) {
+          player.resonance = Math.max(50, player.resonance - drift * delta);
+        } else if (player.resonance < 50) {
+          player.resonance = Math.min(50, player.resonance + drift * delta);
+        }
+      }
+    }
+
+    function attemptObservation() {
+      // Look for superposition node at current tile or four neighbors
+      const positions = [
+        { x: player.x, y: player.y },
+        { x: player.x + 1, y: player.y },
+        { x: player.x - 1, y: player.y },
+        { x: player.x, y: player.y + 1 },
+        { x: player.x, y: player.y - 1 }
+      ];
+
+      let target = null;
+      for (let p of positions) {
+        if (p.x < 0 || p.y < 0 || p.x >= GRID_W || p.y >= GRID_H) continue;
+        const t = grid[p.y][p.x];
+        if (t.type === 'node' && t.state === 'superposition') {
+          target = { tile: t, x: p.x, y: p.y };
+          break;
+        }
+      }
+      if (!target) return;
+
+      // Collapse probability shaped by parameters + resonance
+      let baseProb = 0.5 + universe.params.continuistBias * 0.08;
+      const resonanceInfluence = (player.resonance - 50) / (120 - universe.params.resonanceDepth * 10);
+      let probStable = clamp(baseProb + resonanceInfluence, 0.1, 0.9);
+
+      if (Math.random() < probStable) {
+        // Stable (beneficial) collapse
+        target.tile.state = 'stable';
+        universe.stability = clamp(universe.stability + 12, 0, universe.maxStability);
+        universe.entropy = Math.max(0, universe.entropy - 1);
+
+        // Add to quantum feedback network
+        networkNodes.push({ x: target.x, y: target.y });
+        // Every 3rd node in the network reinforces the loop
+        if (networkNodes.length >= 3 && networkNodes.length % 3 === 0) {
+          universe.stability = clamp(universe.stability + 10, 0, universe.maxStability);
+        }
+      } else {
+        // Harmful collapse
+        target.tile.state = 'harmful';
+        universe.stability = clamp(universe.stability - 18, 0, universe.maxStability);
+        universe.entropy += 1;
+      }
+
+      universe.collapsesThisCycle += 1;
+
+      const maxCollapses = 8 + universe.params.evolutionSpeed * 3;
+
+      if (universe.stability <= 0) {
+        beginGenesisPhase('Stability lost — the universe crunches.');
+      } else if (universe.entropy >= 6) {
+        beginGenesisPhase('Entropy peaked — reality decoheres.');
+      } else if (universe.collapsesThisCycle >= maxCollapses) {
+        beginGenesisPhase('Cycle limit reached — new Genesis iteration.');
+      }
+    }
+
+    function beginGenesisPhase(reason) {
+      if (gameState === STATE_GENESIS) return;
+      gameState = STATE_GENESIS;
+      genesisReason = reason || 'Cycle complete.';
+      universe.selectedParamIndex = 0;
+    }
+
+    function applyParamSelection() {
+      const chosen = PARAM_OPTIONS[universe.selectedParamIndex];
+      if (chosen.key === 'continuistBias') {
+        universe.params.continuistBias += 1;
+      } else if (chosen.key === 'evolutionSpeed') {
+        universe.params.evolutionSpeed += 0.4;
+      } else if (chosen.key === 'resonanceDepth') {
+        universe.params.resonanceDepth += 1;
+      }
+
+      universe.cycle += 1;
+      resetUniverse();
+      gameState = STATE_PLAYING;
+    }
+
+    function update(delta) {
+      if (gameState === STATE_PLAYING) {
+        tryMove(delta);
+        handleResonance(delta);
+
+        observeCooldown -= delta * universe.params.evolutionSpeed;
+        if (observeCooldown <= 0 && (keysDown['Space'] || keysDown['KeyZ'])) {
+          attemptObservation();
+          observeCooldown = OBSERVE_BASE_DELAY;
+        }
+      }
+
+      timeAccumulator += delta;
+    }
+
+    function drawGrid() {
+      ctx.fillStyle = COLORS.bg;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      for (let y = 0; y < GRID_H; y++) {
+        for (let x = 0; x < GRID_W; x++) {
+          const t = grid[y][x];
+          const px = x * TILE_SIZE;
+          const py = y * TILE_SIZE;
+
+          if (t.type === 'wall') {
+            ctx.fillStyle = COLORS.wall;
+            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+          } else {
+            // Empty background with subtle dithering
+            const noise = (x + y + Math.floor(timeAccumulator * 10)) % 2;
+            ctx.fillStyle = noise === 0 ? COLORS.empty : '#0b0b18';
+            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+          }
+
+          if (t.type === 'node') {
+            if (t.state === 'superposition') {
+              // Flicker between two colors to suggest uncertain state
+              const flicker = Math.sin(timeAccumulator * 10 + t.id) > 0 ? COLORS.nodeSuperA : COLORS.nodeSuperB;
+              ctx.fillStyle = flicker;
+              ctx.fillRect(px + 3, py + 3, TILE_SIZE - 6, TILE_SIZE - 6);
+            } else if (t.state === 'stable') {
+              ctx.fillStyle = COLORS.beneNode;
+              ctx.fillRect(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+            } else if (t.state === 'harmful') {
+              ctx.fillStyle = COLORS.harmNode;
+              ctx.fillRect(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+            }
+          }
+        }
+      }
+    }
+
+    function drawNetwork() {
+      if (networkNodes.length < 2) return;
+      ctx.strokeStyle = COLORS.network;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 0; i < networkNodes.length; i++) {
+        const n = networkNodes[i];
+        const cx = n.x * TILE_SIZE + TILE_SIZE / 2;
+        const cy = n.y * TILE_SIZE + TILE_SIZE / 2;
+        if (i === 0) ctx.moveTo(cx, cy);
+        else ctx.lineTo(cx, cy);
+      }
+      // Soft pulsing alpha
+      const pulse = 0.5 + 0.3 * Math.sin(timeAccumulator * 4);
+      ctx.globalAlpha = pulse;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    function drawPlayer() {
+      const px = player.x * TILE_SIZE;
+      const py = player.y * TILE_SIZE;
+
+      // Halo showing resonance
+      const radius = 4 + (player.resonance - 50) / 20;
+      if (player.resonance > 52) {
+        ctx.strokeStyle = COLORS.halo;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(px + TILE_SIZE / 2, py + TILE_SIZE / 2, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Core sprite (simple 8-bit square)
+      ctx.fillStyle = COLORS.player;
+      ctx.fillRect(px + 4, py + 4, TILE_SIZE - 8, TILE_SIZE - 8);
+    }
+
+    function drawBars() {
+      ctx.fillStyle = COLORS.uiPanel;
+      ctx.fillRect(0, 0, canvas.width, 18);
+
+      ctx.font = '6px monospace';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = COLORS.text;
+      ctx.fillText('Cycle ' + universe.cycle, 2, 2);
+
+      // Stability bar
+      const barX = 48;
+      const barY = 3;
+      const barW = 60;
+      const barH = 4;
+
+      ctx.fillStyle = '#222233';
+      ctx.fillRect(barX, barY, barW, barH);
+      const stableFrac = universe.stability / universe.maxStability;
+      ctx.fillStyle = COLORS.stabilityBar;
+      ctx.fillRect(barX, barY, Math.floor(barW * stableFrac), barH);
+
+      ctx.fillStyle = COLORS.text;
+      ctx.fillText('Stab', barX, barY + 6);
+
+      // Entropy dots
+      ctx.fillText('Entropy', barX + 32, barY + 6);
+      for (let i = 0; i < universe.entropy; i++) {
+        ctx.fillStyle = COLORS.entropyBar;
+        ctx.fillRect(barX + 32 + i * 4, barY + 12, 3, 2);
+      }
+
+      // Resonance bar (bottom)
+      const rBarW = canvas.width - 4;
+      const rBarY = canvas.height - 8;
+      ctx.fillStyle = '#111122';
+      ctx.fillRect(2, rBarY, rBarW, 6);
+      const rFrac = player.resonance / 100;
+      ctx.fillStyle = COLORS.network;
+      ctx.fillRect(2, rBarY, Math.floor(rBarW * rFrac), 6);
+      ctx.fillStyle = COLORS.text;
+      ctx.fillText('Resonance', 4, rBarY - 7);
+    }
+
+    function drawGenesisOverlay() {
+      ctx.fillStyle = COLORS.overlayBg;
+      ctx.fillRect(8, 24, canvas.width - 16, canvas.height - 48);
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.strokeRect(8, 24, canvas.width - 16, canvas.height - 48);
+
+      ctx.font = '7px monospace';
+      ctx.fillStyle = COLORS.text;
+      ctx.textBaseline = 'top';
+      let y = 30;
+      ctx.fillText('GENESIS PHASE', 20, y);
+      y += 10;
+
+      const wrappedReason = wrapText(genesisReason, 18);
+      for (let line of wrappedReason) {
+        ctx.fillText(line, 16, y);
+        y += 8;
+      }
+      y += 4;
+      ctx.fillText('Choose a parameter to carry forward:', 16, y);
+      y += 10;
+
+      for (let i = 0; i < PARAM_OPTIONS.length; i++) {
+        const opt = PARAM_OPTIONS[i];
+        const isSel = (i === universe.selectedParamIndex);
+        const prefix = isSel ? '>' : ' ';
+        ctx.fillStyle = isSel ? COLORS.beneNode : COLORS.text;
+        ctx.fillText(prefix + ' ' + opt.name, 18, y);
+        y += 8;
+        ctx.fillStyle = '#bbbbdd';
+        const descLines = wrapText(opt.description, 22);
+        for (let d of descLines) {
+          ctx.fillText('  ' + d, 20, y);
+          y += 7;
+        }
+        y += 4;
+      }
+
+      ctx.fillStyle = COLORS.text;
+      ctx.fillText('←/→ or A/D = select · Enter/Space = confirm', 12, canvas.height - 28);
+    }
+
+    function wrapText(text, maxChars) {
+      const words = text.split(' ');
+      const lines = [];
+      let current = '';
+      for (let w of words) {
+        if ((current + ' ' + w).trim().length > maxChars) {
+          if (current.length > 0) lines.push(current);
+          current = w;
+        } else {
+          current = (current + ' ' + w).trim();
+        }
+      }
+      if (current.length > 0) lines.push(current);
+      return lines;
+    }
+
+    function draw() {
+      drawGrid();
+      drawNetwork();
+      drawPlayer();
+      drawBars();
+
+      if (gameState === STATE_GENESIS) {
+        drawGenesisOverlay();
+      }
+    }
+
+    // Input handling
+    window.addEventListener('keydown', (e) => {
+      // Prevent scrolling with arrow keys/space when interacting with game
+      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) {
+        e.preventDefault();
+      }
+
+      if (gameState === STATE_GENESIS) {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+          universe.selectedParamIndex = (universe.selectedParamIndex - 1 + PARAM_OPTIONS.length) % PARAM_OPTIONS.length;
+        } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+          universe.selectedParamIndex = (universe.selectedParamIndex + 1) % PARAM_OPTIONS.length;
+        } else if (e.code === 'Enter' || e.code === 'Space') {
+          applyParamSelection();
+        }
+        return;
+      }
+
+      keysDown[e.code] = true;
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keysDown[e.code] = false;
+    });
+
+    // Game loop
+    let lastTime = 0;
+    function loop(timestamp) {
+      if (!lastTime) lastTime = timestamp;
+      const delta = (timestamp - lastTime) / 1000;
+      lastTime = timestamp;
+
+      update(delta);
+      draw();
+
+      requestAnimationFrame(loop);
+    }
+
+    resetUniverse();
+    requestAnimationFrame(loop);
+  });
+  </script>
+</body>
+</html>
