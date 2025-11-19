@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Genesis Loop: Architects of Reality v2</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        body {
+            background-color: #050510;
+            color: #e0e0e0;
+            font-family: 'Press Start 2P', cursive;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        #game-container {
+            position: relative;
+            /* 640x480 is exactly 2x the internal resolution of 320x240 */
+            width: 640px; 
+            height: 480px;
+            border: 4px solid #4a4a6a; /* The physical edge */
+            background-color: #000;
+            box-shadow: 0 0 30px rgba(0, 255, 255, 0.15);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated; /* Keeps pixels sharp */
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+
+        .hud-top {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+        }
+
+        .hud-text {
+            text-shadow: 2px 2px #000;
+            font-size: 12px;
+            line-height: 1.5;
+            color: #fff;
+        }
+
+        .hud-highlight { color: #ff0; }
+
+        #cycle-bar-container {
+            width: 100%;
+            height: 12px;
+            background-color: #222;
+            margin-top: 5px;
+            border: 2px solid #fff;
+            position: relative;
+        }
+
+        #cycle-bar-fill {
+            width: 0%;
+            height: 100%;
+            background-color: #f0f;
+            transition: width 0.1s linear;
+        }
+        
+        #level-indicator {
+            position: absolute;
+            top: -20px;
+            right: 0;
+            font-size: 10px;
+            color: #f0f;
+        }
+
+        #start-screen, #game-over-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            pointer-events: auto;
+            z-index: 10;
+        }
+
+        h1 { font-size: 24px; color: #0ff; margin-bottom: 20px; text-shadow: 4px 4px #f0f; }
+        h2 { font-size: 14px; color: #ff0; margin-bottom: 10px; }
+        p { font-size: 10px; color: #ccc; max-width: 80%; margin-bottom: 10px; line-height: 1.6; }
+        
+        .btn {
+            margin-top: 20px;
+            padding: 15px 20px;
+            background: #0ff;
+            border: 2px solid #fff;
+            font-family: 'Press Start 2P', cursive;
+            font-size: 12px;
+            cursor: pointer;
+            text-transform: uppercase;
+            color: #000;
+            box-shadow: 4px 4px 0px #f0f;
+        }
+        .btn:hover { background: #fff; transform: translate(1px, 1px); box-shadow: 3px 3px 0px #f0f; }
+
+        .hidden { display: none !important; }
+
+        .controls { margin-top: 15px; font-size: 10px; color: #888; }
+        .mechanic-box { border: 1px solid #444; padding: 15px; margin: 10px; background: #111; }
+
+        #level-up-msg {
+            position: absolute;
+            top: 40%;
+            left: 0;
+            width: 100%;
+            text-align: center;
+            font-size: 30px;
+            color: #ff0;
+            text-shadow: 4px 4px #f00;
+            display: none;
+            z-index: 5;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <canvas id="gameCanvas" width="320" height="240"></canvas>
+        
+        <div id="level-up-msg">CYCLE COMPLETE<br>LEVEL UP</div>
+
+        <div id="ui-layer">
+            <div class="hud-top">
+                <div class="hud-text">SCORE: <span id="score-display">0</span></div>
+                <div class="hud-text hud-highlight">HI: <span id="highscore-display">0</span></div>
+            </div>
+            
+            <div class="hud-top" style="margin-top: 5px;">
+                 <div class="hud-text">MODE: <span id="mode-display" style="color:#0ff">OBSERVER</span></div>
+            </div>
+
+            <div class="hud-bottom">
+                <div id="level-indicator">CURRENT REALITY: LEVEL <span id="level-display">1</span></div>
+                <div class="hud-text">CYCLE STABILITY</div>
+                <div id="cycle-bar-container"><div id="cycle-bar-fill"></div></div>
+            </div>
+        </div>
+
+        <div id="start-screen">
+            <h1>GENESIS LOOP</h1>
+            <h2>ARCHITECTS OF REALITY</h2>
+            <p>HIGH SCORE: <span id="start-highscore">0</span></p>
+            <div class="mechanic-box">
+                <p>1. Move to unstable particles.</p>
+                <p>2. Match frequency (Blue/Red) using [Z].</p>
+                <p>3. Collapse them using [X].</p>
+                <p>4. Survive until the Cycle Bar fills.</p>
+            </div>
+            <div class="controls">
+                [ARROWS] Move &nbsp;&nbsp; [Z] Switch Freq &nbsp;&nbsp; [X] Collapse
+            </div>
+            <button class="btn" onclick="startGame()">INITIATE</button>
+        </div>
+
+        <div id="game-over-screen" class="hidden">
+            <h1>REALITY DESTABILIZED</h1>
+            <h2 style="color:#f00">GAME OVER</h2>
+            <p>Final Score: <span id="final-score">0</span></p>
+            <p>Highest Level Reached: <span id="final-level">0</span></p>
+            <br>
+            <p id="new-highscore-msg" style="color:#ff0; display:none;">*** NEW HIGH SCORE! ***</p>
+            <button class="btn" onclick="startGame()">REBOOT UNIVERSE</button>
+        </div>
+    </div>
+
+<script>
+/**
+ * GENESIS LOOP v2
+ */
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// Game State
+let gameRunning = false;
+let score = 0;
+let level = 1;
+let highScore = localStorage.getItem('genesis_loop_hiscore') || 0;
+
+// Cycle Dynamics
+let maxCycleTime = 1000; // Length of a level
+let currentCycleTime = 0;
+
+// Inputs
+const keys = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false, z: false, x: false };
+
+// Player Entity
+const player = {
+    x: 150,
+    y: 110,
+    w: 14, // Hitbox width
+    h: 14, // Hitbox height
+    speed: 2.5,
+    color: '#0ff',
+    mode: 0, // 0: Blue, 1: Red
+    radius: 32 // Effect radius
+};
+
+let particles = [];
+let audioCtx;
+
+// --- INITIALIZATION ---
+
+// Set initial High Scores on UI
+document.getElementById('highscore-display').innerText = highScore;
+document.getElementById('start-highscore').innerText = highScore;
+
+function initAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+}
+
+function playSound(type) {
+    if (!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    const now = audioCtx.currentTime;
+
+    if (type === 'collect') {
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(400, now);
+        osc.frequency.exponentialRampToValueAtTime(800, now + 0.1);
+        gain.gain.setValueAtTime(0.05, now);
+        gain.gain.linearRampToValueAtTime(0, now + 0.1);
+        osc.start();
+        osc.stop(now + 0.1);
+    } else if (type === 'levelup') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(200, now);
+        osc.frequency.linearRampToValueAtTime(600, now + 0.2);
+        osc.frequency.linearRampToValueAtTime(400, now + 0.4);
+        osc.frequency.linearRampToValueAtTime(800, now + 0.6);
+        gain.gain.setValueAtTime(0.1, now);
+        gain.gain.linearRampToValueAtTime(0, now + 0.8);
+        osc.start();
+        osc.stop(now + 0.8);
+    } else if (type === 'switch') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(300, now);
+        gain.gain.setValueAtTime(0.05, now);
+        gain.gain.linearRampToValueAtTime(0, now + 0.05);
+        osc.start();
+        osc.stop(now + 0.05);
+    }
+}
+
+class Particle {
+    constructor(lvlMultiplier) {
+        this.reset(lvlMultiplier);
+    }
+
+    reset(lvlMultiplier) {
+        this.x = Math.random() * canvas.width;
+        this.y = Math.random() * canvas.height;
+        // Speed increases with level
+        const speedBase = 0.5 + (lvlMultiplier * 0.2);
+        this.vx = (Math.random() - 0.5) * speedBase * 3;
+        this.vy = (Math.random() - 0.5) * speedBase * 3;
+        this.size = 3;
+        this.type = Math.random() > 0.5 ? 0 : 1; 
+        this.collapsed = false;
+        this.timer = 0;
+    }
+
+    update() {
+        if (this.collapsed) {
+            this.size -= 0.3;
+            if (this.size <= 0) this.reset(level);
+            return;
+        }
+
+        this.x += this.vx;
+        this.y += this.vy;
+
+        // Bounce off edges
+        if (this.x < 0 || this.x > canvas.width) this.vx *= -1;
+        if (this.y < 0 || this.y > canvas.height) this.vy *= -1;
+
+        this.timer++;
+    }
+
+    draw() {
+        if (this.size <= 0) return;
+        if (this.timer % 6 === 0) return; // Flicker
+
+        ctx.fillStyle = this.type === 0 ? '#0ff' : '#f00';
+        ctx.fillRect(this.x, this.y, this.size, this.size);
+    }
+}
+
+function initLevel(lvl) {
+    particles = [];
+    // More particles per level
+    const count = 15 + (lvl * 3);
+    for(let i = 0; i < count; i++) {
+        particles.push(new Particle(lvl));
+    }
+    currentCycleTime = 0;
+    maxCycleTime = 1000 + (lvl * 200); // Longer levels
+}
+
+function startGame() {
+    initAudio();
+    document.getElementById('start-screen').classList.add('hidden');
+    document.getElementById('game-over-screen').classList.add('hidden');
+    
+    score = 0;
+    level = 1;
+    initLevel(level);
+    
+    updateHUD();
+    gameRunning = true;
+    gameLoop();
+}
+
+function gameOver() {
+    gameRunning = false;
+    document.getElementById('game-over-screen').classList.remove('hidden');
+    document.getElementById('final-score').innerText = score;
+    document.getElementById('final-level').innerText = level;
+
+    // High Score Logic
+    if (score > highScore) {
+        highScore = score;
+        localStorage.setItem('genesis_loop_hiscore', highScore);
+        document.getElementById('new-highscore-msg').style.display = 'block';
+    } else {
+        document.getElementById('new-highscore-msg').style.display = 'none';
+    }
+    
+    document.getElementById('highscore-display').innerText = highScore;
+    document.getElementById('start-highscore').innerText = highScore;
+}
+
+// --- GAME LOGIC ---
+
+function handleInput() {
+    // Movement with strict boundary clamping
+    if (keys.ArrowUp) player.y -= player.speed;
+    if (keys.ArrowDown) player.y += player.speed;
+    if (keys.ArrowLeft) player.x -= player.speed;
+    if (keys.ArrowRight) player.x += player.speed;
+
+    // Strict Edges
+    if (player.x < 0) player.x = 0;
+    if (player.x > canvas.width - player.w) player.x = canvas.width - player.w;
+    if (player.y < 0) player.y = 0;
+    if (player.y > canvas.height - player.h) player.y = canvas.height - player.h;
+}
+
+window.addEventListener('keydown', e => {
+    if (keys.hasOwnProperty(e.key)) keys[e.key] = true;
+    if (e.key.toLowerCase() === 'z') {
+        player.mode = player.mode === 0 ? 1 : 0;
+        player.color = player.mode === 0 ? '#0ff' : '#f00';
+        playSound('switch');
+        updateHUD();
+    }
+    if (e.key.toLowerCase() === 'x') {
+        collapseWaveFunctions();
+    }
+});
+
+window.addEventListener('keyup', e => {
+    if (keys.hasOwnProperty(e.key)) keys[e.key] = false;
+});
+
+function collapseWaveFunctions() {
+    // Visual Pulse
+    ctx.strokeStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(player.x + player.w/2, player.y + player.h/2, player.radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    let hit = false;
+    particles.forEach(p => {
+        if (!p.collapsed) {
+            const dx = (player.x + player.w/2) - p.x;
+            const dy = (player.y + player.h/2) - p.y;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+
+            if (dist < player.radius) {
+                if (player.mode === p.type) {
+                    p.collapsed = true;
+                    score += 10 + level; // More points at higher levels
+                    hit = true;
+                } else {
+                    score = Math.max(0, score - 5); // Penalty
+                }
+            }
+        }
+    });
+    if (hit) playSound('collect');
+}
+
+function updateGame() {
+    handleInput();
+
+    // Level Progression Bar
+    currentCycleTime += 1 + (level * 0.1); // Time moves faster at higher levels
+
+    if (currentCycleTime >= maxCycleTime) {
+        advanceLevel();
+    }
+
+    particles.forEach(p => p.update());
+    
+    // Update HUD dynamically
+    const pct = (currentCycleTime / maxCycleTime) * 100;
+    document.getElementById('cycle-bar-fill').style.width = pct + "%";
+    document.getElementById('score-display').innerText = score;
+}
+
+function advanceLevel() {
+    level++;
+    playSound('levelup');
+    
+    // Show Level Up Message
+    const msg = document.getElementById('level-up-msg');
+    msg.style.display = 'block';
+    setTimeout(() => { msg.style.display = 'none'; }, 1500);
+
+    initLevel(level);
+    updateHUD();
+}
+
+function drawGame() {
+    // Clear
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Dynamic Grid Background (Changes slightly per level)
+    ctx.strokeStyle = level % 2 === 0 ? '#222' : '#1a1a1a';
+    ctx.lineWidth = 1;
+    // Optimized Grid drawing
+    ctx.beginPath();
+    for(let i=0; i<canvas.width; i+=20) { ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); }
+    for(let i=0; i<canvas.height; i+=20) { ctx.moveTo(0, i); ctx.lineTo(canvas.width, i); }
+    ctx.stroke();
+
+    // Draw Player
+    ctx.fillStyle = player.color;
+    ctx.fillRect(player.x, player.y, player.w, player.h);
+    
+    // Range Indicator
+    ctx.strokeStyle = player.color;
+    ctx.globalAlpha = 0.3;
+    ctx.beginPath();
+    ctx.arc(player.x + player.w/2, player.y + player.h/2, player.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1.0;
+
+    particles.forEach(p => p.draw());
+}
+
+function updateHUD() {
+    document.getElementById('level-display').innerText = level;
+    const modeName = player.mode === 0 ? "OBSERVER (BLUE)" : "EVOLUTIONIST (RED)";
+    const modeColor = player.mode === 0 ? "#0ff" : "#f00";
+    const el = document.getElementById('mode-display');
+    el.innerText = modeName;
+    el.style.color = modeColor;
+}
+
+function gameLoop() {
+    if (!gameRunning) return;
+    updateGame();
+    drawGame();
+    requestAnimationFrame(gameLoop);
+}
+
+</script>
+</body>
+</html>
